@@ -9,7 +9,9 @@ import styles from './logger.module.css'
 
 /**
  * The finish sheet's RIR prompt: every working set logged without RIR, each with RIR chips.
- * Optional; it never blocks finishing. The list is fixed when the sheet opens, so a row stays put
+ * New working sets can't be logged without RIR (user decision 2026-12-12), so this only lists sets
+ * logged before that, in a session that was in progress when the app updated. Optional; it never
+ * blocks finishing. The list is fixed when the sheet opens, so a row stays put
  * (showing its new value) after its RIR is filled in.
  */
 export default function MissingRir({

@@ -551,9 +551,9 @@ describe('optional exercises', () => {
     // Lower A plans 18 sets; the crunch's 3 are extras.
     expect(view.prescribedSetCount).toBe(15)
 
-    await logSet(c, { sessionExerciseId: crunch.sessionExerciseId, loadLb: 160, reps: 12 })
+    await logSet(c, { sessionExerciseId: crunch.sessionExerciseId, loadLb: 160, reps: 12, rir: 2 })
     const squat = view.exercises.find((e) => e.exerciseId === 'ex-smith-squat')!
-    await logSet(c, { sessionExerciseId: squat.sessionExerciseId, loadLb: 220, reps: 8 })
+    await logSet(c, { sessionExerciseId: squat.sessionExerciseId, loadLb: 220, reps: 8, rir: 2 })
     view = (await getLoggerView(c, id))!
     expect([
       view.requiredWorkingSetCount,

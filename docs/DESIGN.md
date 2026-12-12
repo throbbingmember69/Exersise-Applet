@@ -254,7 +254,7 @@ Core types: `LocalDate` (branded string), `Branch = 'start'|'calibration'|'calib
   - step, drop or calibrated → repMin
   - same_after_miss → last reps
   - a missing set index → repMin
-  - RIR is always left blank.
+  - RIR is always left blank (the lifter picks it for every working set; it can't be logged without one).
 - `deloadPrescription(p, regime, stepLb, loadType, s)`: sets = ceil(sets × 0.5), load = `dropLoad(p.loadLb, step, deloadLoadCutPct)`. The pre-deload suggestion comes back automatically afterwards, because deload sessions are skipped during replay.
 
 **stall.ts / deload.ts / strength.ts**
@@ -364,8 +364,8 @@ The bottom navigation has five tabs: **Today · Train · Body · Food · More**.
 4. The logger shows one card per exercise:
    - regime line ("4 × 6–10 @ RIR 1–2 · rest 2:00–3:00")
    - last-session line and branch reason
-   - set rows: load stepper (± the resolved step, unit-aware), reps (the target as placeholder; − / + start from it; **Hit target (N)** logs it), RIR chips 0–5 (blank), warm-up toggle, Save
-   - finish sheet: working sets without RIR, each with RIR chips (optional, never blocks)
+   - set rows: load stepper (± the resolved step, unit-aware), reps (the target as placeholder; − / + start from it; **Hit target (N)** logs it), RIR chips 0–5 (blank, and required for a working set: Hit target and Log set wait for a pick, decision "RIR required"), warm-up toggle, Save
+   - finish sheet: working sets without RIR (only ones logged before RIR was required), each with RIR chips (optional, never blocks)
    - after the exercises, a **Cardio** card:
      - this week's target, plus "Bike suggested" on a leg day;
      - the ramp progress ("1 of 3 workouts at 15 min this week → 20 min next week");

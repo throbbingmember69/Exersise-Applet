@@ -213,8 +213,8 @@ describe('queries', () => {
     const c = make()
     const id = await startSession(c, { gymId: 'gym-1', programDayId: 'day-lower-a' })
     const squat = await rowOf(c, id, 'ex-smith-squat')
-    await logSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 8 })
-    const typo = await logSet(c, { sessionExerciseId: squat.id, loadLb: 2200, reps: 8 })
+    await logSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 8, rir: 2 })
+    const typo = await logSet(c, { sessionExerciseId: squat.id, loadLb: 2200, reps: 8, rir: 2 })
     await voidSet(c, typo)
     await finishSession(c, id, {})
     const detail = (await getSessionDetail(c, id))!

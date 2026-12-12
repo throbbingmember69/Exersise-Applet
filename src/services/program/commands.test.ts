@@ -1069,7 +1069,7 @@ describe('setTrackStart', () => {
       [100, 9],
       [110, 6],
     ] as const) {
-      await logSet(c, { sessionExerciseId: press.id, loadLb, reps })
+      await logSet(c, { sessionExerciseId: press.id, loadLb, reps, rir: 2 })
     }
     const before = await programSnapshot(c)
     const e = await expectServiceError(

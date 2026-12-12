@@ -36,8 +36,8 @@ async function v1DatabaseWithHistory(): Promise<{ name: string; rows: Record<str
   const sessionId = await startSession(c, { gymId: 'gym-1', programDayId: 'day-upper' })
   const press = (await c.db.sessionExercises.where('sessionId').equals(sessionId).first())!
   expect(press.exerciseId).toBe('ex-incline-cable-press')
-  await logSet(c, { sessionExerciseId: press.id, loadLb: 55, reps: 10 })
-  await logSet(c, { sessionExerciseId: press.id, loadLb: 55, reps: 9 })
+  await logSet(c, { sessionExerciseId: press.id, loadLb: 55, reps: 10, rir: 2 })
+  await logSet(c, { sessionExerciseId: press.id, loadLb: 55, reps: 9, rir: 2 })
   await finishSession(c, sessionId, {})
   await saveWeighIn(c, { date: '2026-10-03', weightLb: 164.2, confirmed: true })
   await saveIntake(c, { date: '2026-10-03', kcal: 2950, proteinG: 180, steps: 9000 })

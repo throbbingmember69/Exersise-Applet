@@ -96,6 +96,7 @@ describe('Edit mode on sets', () => {
     const before = await c.db.setLogs.get(set)
     await expectCode(editSet(c, set, { reps: -1 }), 'invalid_reps')
     await expectCode(editSet(c, set, { rir: 7 }), 'invalid_rir')
+    await expectCode(editSet(c, set, { rir: null }), 'rir_required')
     await expectCode(editSet(c, set, { loadLb: -10 }), 'invalid_load')
     await expectCode(editSet(c, set, { setIndex: 9 } as never), 'field_not_editable')
     await expectCode(editSet(c, set, { sessionId: 'other' } as never), 'field_not_editable')
@@ -130,17 +131,25 @@ describe('Edit mode on sets', () => {
     // The typo set is voided and a correct one added: all four working sets at the top.
     expect(await nextSquat(c)).toMatchObject({ loadLb: 230, branch: 'step' })
     await expectCode(
-      addSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 2.5 }),
+      addSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 2.5, rir: 2 }),
       'invalid_reps',
     )
     await expectCode(
-      addSet(c, { sessionExerciseId: squat.id, loadLb: -220, reps: 5 }),
+      addSet(c, { sessionExerciseId: squat.id, loadLb: -220, reps: 5, rir: 2 }),
       'invalid_load',
     )
     await expectCode(
-      addSet(c, { sessionExerciseId: 'nope', loadLb: 220, reps: 5 }),
+      addSet(c, { sessionExerciseId: 'nope', loadLb: 220, reps: 5, rir: 2 }),
       'session_exercise_not_found',
     )
+    // A missed working set needs its RIR too; a missed warm-up doesn't.
+    await expectCode(
+      addSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 10 }),
+      'rir_required',
+    )
+    await expect(
+      addSet(c, { sessionExerciseId: squat.id, loadLb: 135, reps: 5, isWarmup: true }),
+    ).resolves.toEqual(expect.any(String))
   })
 
   it('voids and restores sets', async () => {
@@ -218,7 +227,7 @@ describe('Edit mode on sessions', () => {
     await expectCode(editSession(c, id, { note: 'x' }), 'session_voided')
     await expectCode(editSet(c, setIds[0]!, { reps: 9 }), 'session_voided')
     await expectCode(
-      addSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 9 }),
+      addSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 9, rir: 2 }),
       'session_voided',
     )
     c.advance(1000)
@@ -232,7 +241,7 @@ describe('Edit mode on sessions', () => {
     const c = ctx()
     const id = await startSession(c, { gymId: 'gym-1', programDayId: 'day-lower-a' })
     const [squat] = await rowsOf(c, id)
-    const set = await logSet(c, { sessionExerciseId: squat!.id, loadLb: 220, reps: 8 })
+    const set = await logSet(c, { sessionExerciseId: squat!.id, loadLb: 220, reps: 8, rir: 2 })
     await abandonSession(c, id)
     await editSet(c, set, { reps: 9 })
     await editSession(c, id, { note: 'cut short' })
@@ -246,11 +255,11 @@ describe('Edit mode boundaries', () => {
     const c = ctx()
     const id = await startSession(c, { gymId: 'gym-1', programDayId: 'day-lower-a' })
     const [squat] = await rowsOf(c, id)
-    const set = await logSet(c, { sessionExerciseId: squat!.id, loadLb: 220, reps: 8 })
+    const set = await logSet(c, { sessionExerciseId: squat!.id, loadLb: 220, reps: 8, rir: 2 })
     const before = { session: await c.db.sessions.get(id), sets: await c.db.setLogs.toArray() }
     await expectCode(editSet(c, set, { reps: 9 }), 'session_not_editable')
     await expectCode(
-      addSet(c, { sessionExerciseId: squat!.id, loadLb: 220, reps: 8 }),
+      addSet(c, { sessionExerciseId: squat!.id, loadLb: 220, reps: 8, rir: 2 }),
       'session_not_editable',
     )
     await expectCode(voidSetInEdit(c, set), 'session_not_editable')
@@ -274,7 +283,7 @@ describe('Edit mode boundaries', () => {
       sets: await c.db.setLogs.where('sessionId').equals(b.id).toArray(),
     }
     await editSet(c, a.setIds[0]!, { loadLb: 225, reps: 9, rir: 0, isWarmup: true, note: 'n' })
-    await addSet(c, { sessionExerciseId: a.squat.id, loadLb: 220, reps: 10 })
+    await addSet(c, { sessionExerciseId: a.squat.id, loadLb: 220, reps: 10, rir: 2 })
     await voidSetInEdit(c, a.setIds[1]!)
     await restoreSet(c, a.setIds[1]!)
     await editSession(c, a.id, { note: 'edited', jointPain: true, isDeload: true })

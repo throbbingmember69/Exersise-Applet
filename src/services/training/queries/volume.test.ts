@@ -282,8 +282,8 @@ describe('getVolumeDashboard: swapped and added exercises', () => {
     // An exercise added to the workout: barbell shrugs (traps), not part of progression.
     const added = await addExercise(c, sessionId, 'ex-barbell-shrug')
     for (const sessionExerciseId of [bySlot('slot-push-5').id, swapped, added]) {
-      await logSet(c, { sessionExerciseId, loadLb: 50, reps: 12 })
-      await logSet(c, { sessionExerciseId, loadLb: 50, reps: 12 })
+      await logSet(c, { sessionExerciseId, loadLb: 50, reps: 12, rir: 2 })
+      await logSet(c, { sessionExerciseId, loadLb: 50, reps: 12, rir: 2 })
     }
 
     const dash = await getVolumeDashboard(c, { weekOf: d('2026-09-29'), today: d('2026-09-29') })

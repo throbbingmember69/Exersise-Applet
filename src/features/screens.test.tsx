@@ -63,9 +63,20 @@ describe('Logger screen', () => {
     expect(reps).toHaveAttribute('placeholder', '6')
     const card = load.closest('section')!
     expect(within(card).getByRole('button', { name: 'Log set 1' })).toBeDisabled()
-    await userEvent.click(within(card).getByRole('button', { name: 'Hit target (6)' }))
+    // RIR is required for a working set: nothing logs until it's picked.
+    const hit = within(card).getByRole('button', { name: 'Hit target (6)' })
+    expect(hit).toBeDisabled()
+    expect(within(card).getByText('Reps in reserve · pick one to log the set')).toBeInTheDocument()
+    const rir = within(card).getByRole('group', { name: 'Smith machine squat RIR' })
+    await userEvent.click(within(rir).getByRole('button', { name: '2' }))
+    expect(hit).toBeEnabled()
+    await userEvent.click(hit)
     expect(await within(card).findByRole('button', { name: 'Edit set 1' })).toHaveTextContent(
-      '220 lb × 6',
+      '220 lb × 6 · RIR 2',
+    )
+    // RIR is never pre-filled: the next set needs its own.
+    await waitFor(() =>
+      expect(within(card).getByRole('button', { name: 'Hit target (6)' })).toBeDisabled(),
     )
     await waitFor(async () => expect((await getRestTimer(c))?.timer.restMinSec).toBe(120))
     expect(await screen.findByRole('timer')).toBeInTheDocument()
@@ -81,8 +92,11 @@ describe('Logger screen', () => {
       within(card).getByRole('button', { name: 'Decrease Smith machine squat reps' }),
     )
     expect(reps).toHaveValue('5')
-    // With reps entered, only "Log set" remains.
+    // With reps entered, only "Log set" remains, and it waits for RIR.
     expect(within(card).queryByRole('button', { name: /Hit target/ })).toBeNull()
+    expect(within(card).getByRole('button', { name: 'Log set 1' })).toBeDisabled()
+    const rir = within(card).getByRole('group', { name: 'Smith machine squat RIR' })
+    await userEvent.click(within(rir).getByRole('button', { name: '1' }))
     await userEvent.click(within(card).getByRole('button', { name: 'Log set 1' }))
     expect(await within(card).findByRole('button', { name: 'Edit set 1' })).toHaveTextContent(
       '220 lb × 5',
@@ -91,11 +105,13 @@ describe('Logger screen', () => {
     await waitFor(() => expect(reps).toHaveValue(''))
   })
 
-  it('asks for missing RIR when finishing, without blocking it', async () => {
+  it('asks for RIR missing from sets logged before it was required, without blocking finishing', async () => {
     const c = ctx()
     const id = await startSession(c, { gymId: 'gym-1', programDayId: 'day-lower-a' })
     const row = (await c.db.sessionExercises.where('sessionId').equals(id).first())!
-    const first = await logSet(c, { sessionExerciseId: row.id, loadLb: 220, reps: 6 })
+    const first = await logSet(c, { sessionExerciseId: row.id, loadLb: 220, reps: 6, rir: 3 })
+    // As if logged before the update: a working set with a blank RIR.
+    await c.db.setLogs.update(first, { rir: null })
     await logSet(c, { sessionExerciseId: row.id, loadLb: 220, reps: 6, rir: 2 })
     renderScreen(<Logger />, { ctx: c, route: '/train/session/:id', path: `/train/session/${id}` })
     await userEvent.click(await screen.findByRole('button', { name: 'Finish workout' }))
@@ -129,6 +145,8 @@ describe('Optional exercises', () => {
     expect(await screen.findByText(/Gym 1 · 0 of 15 sets/)).toBeInTheDocument()
     const card = screen.getByRole('heading', { name: 'Cable crunch' }).closest('section')!
     expect(within(card).getByText('Optional')).toBeInTheDocument()
+    const rir = within(card).getByRole('group', { name: 'Cable crunch RIR' })
+    await userEvent.click(within(rir).getByRole('button', { name: '1' }))
     await userEvent.click(within(card).getByRole('button', { name: /^Hit target/ }))
     expect(await screen.findByText(/0 of 15 sets · \+1 optional/)).toBeInTheDocument()
   })
@@ -229,7 +247,7 @@ describe('Session detail', () => {
     const c = ctx()
     const id = await startSession(c, { gymId: 'gym-1', programDayId: 'day-lower-a' })
     const row = (await c.db.sessionExercises.where('sessionId').equals(id).first())!
-    await logSet(c, { sessionExerciseId: row.id, loadLb: 220, reps: 8 })
+    await logSet(c, { sessionExerciseId: row.id, loadLb: 220, reps: 8, rir: 2 })
     await finishSession(c, id, {})
     renderScreen(<SessionDetail />, {
       ctx: c,
@@ -246,6 +264,19 @@ describe('Session detail', () => {
       ),
     )
     expect(await screen.findByRole('button', { name: 'Set 1, edit' })).toBeEnabled()
+
+    // A missed set added in Edit mode needs its RIR before it can be saved.
+    await userEvent.click(screen.getAllByRole('button', { name: 'Add set' })[0]!)
+    const sheet = await screen.findByRole('dialog', { name: 'Set 2' })
+    expect(within(sheet).getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(within(sheet).getByText('Pick one to save a working set.')).toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('button', { name: '1' }))
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    await waitFor(async () =>
+      expect(
+        (await c.db.setLogs.where('sessionId').equals(id).toArray()).map((s) => s.rir),
+      ).toEqual([2, 1]),
+    )
   })
 })
 

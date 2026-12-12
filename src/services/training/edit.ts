@@ -15,6 +15,8 @@ import {
   assertLoad,
   assertReps,
   assertRir,
+  assertRirKept,
+  assertRirLogged,
   assertSessionExerciseOf,
   assertSetNotVoided,
   assertSetOf,
@@ -44,17 +46,19 @@ export async function editSet(ctx: ServiceCtx, setId: string, patch: SetPatch): 
   await withEditableSet(ctx, setId, async ({ set, se, now }) => {
     assertSetNotVoided(set)
     assertSetValues({ ...set, ...p }, se.loadType)
+    assertRirKept(set, { ...set, ...p })
     await ctx.db.setLogs.update(set.id, { ...p, editedAt: now })
   })
 }
 
-/** Add a set that was missed while logging. Returns the new set id. */
+/** Add a set that was missed while logging (a working set needs its RIR). Returns the new set id. */
 export async function addSet(ctx: ServiceCtx, input: LogSetInput): Promise<string> {
   const { db } = ctx
   const rir = input.rir ?? null
   assertReps(input.reps)
   assertRir(rir)
   checkSetPatch({ isWarmup: input.isWarmup, note: input.note })
+  assertRirLogged(rir, input.isWarmup ?? false)
   // Snapshots never change after the session starts, so reading one outside the transaction is safe.
   const se = requireSessionExercise(
     await db.sessionExercises.get(input.sessionExerciseId),

@@ -13,6 +13,8 @@ import {
   assertNoLoggedSets,
   assertReps,
   assertRir,
+  assertRirKept,
+  assertRirLogged,
   assertSetNotVoided,
   assertSetOf,
   assertSetValues,
@@ -219,13 +221,17 @@ export interface LogSetInput {
   note?: string
 }
 
-/** Log a set against an exercise of the in-progress session. Returns the new set id. */
+/**
+ * Log a set against an exercise of the in-progress session. A working set needs its RIR
+ * ('rir_required'); a warm-up doesn't. Returns the new set id.
+ */
 export async function logSet(ctx: ServiceCtx, input: LogSetInput): Promise<string> {
   const { db } = ctx
   const rir = input.rir ?? null
   assertReps(input.reps)
   assertRir(rir)
   checkSetPatch({ isWarmup: input.isWarmup, note: input.note })
+  assertRirLogged(rir, input.isWarmup ?? false)
   const id = ctx.newId()
   const now = ctx.now()
   await db.transaction('rw', [db.sessions, db.sessionExercises, db.setLogs], async () => {
@@ -254,6 +260,7 @@ export async function updateSet(ctx: ServiceCtx, setId: string, patch: SetPatch)
     const { set, se } = await loadSetForLogger(ctx, setId)
     assertSetNotVoided(set)
     assertSetValues({ ...set, ...p }, se.loadType)
+    assertRirKept(set, { ...set, ...p })
     // In-progress corrections don't stamp editedAt: that marks changes made in Edit mode.
     if (Object.keys(p).length > 0) await db.setLogs.update(set.id, p)
   })

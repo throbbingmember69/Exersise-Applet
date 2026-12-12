@@ -45,6 +45,8 @@ export default function ExerciseCard({
   // The rep target is a hint, not a value: reps are entered (or "Hit target" is tapped), so an
   // untouched field never logs the target by accident (user decision 2026-11-21).
   const repsValue = reps ?? null
+  // A working set can't be logged without its RIR (user decision 2026-12-12); a warm-up can.
+  const needsRir = !warmup && rir === null
 
   const log = useCommand(logSet)
   const restart = useCommand(startRestTimer)
@@ -171,6 +173,9 @@ export default function ExerciseCard({
           />
         </div>
         <div className={styles.entryWide}>
+          <div className={`${styles.muted} ${styles.small}`}>
+            Reps in reserve{needsRir ? ' · pick one to log the set' : ''}
+          </div>
           <RirChips value={rir} onChange={setRir} label={`${ex.exerciseName} RIR`} />
         </div>
         <div className={styles.entryActions}>
@@ -178,7 +183,7 @@ export default function ExerciseCard({
           <div className={styles.entryButtons}>
             {!warmup && repsValue === null ? (
               <Button
-                disabled={loadValue == null || log.pending}
+                disabled={loadValue == null || needsRir || log.pending}
                 onClick={() => void onLog(targetReps)}
               >
                 Hit target ({targetReps})
@@ -186,7 +191,7 @@ export default function ExerciseCard({
             ) : null}
             <Button
               variant="primary"
-              disabled={loadValue == null || repsValue == null || log.pending}
+              disabled={loadValue == null || repsValue == null || needsRir || log.pending}
               onClick={() => void onLog(repsValue)}
             >
               Log {warmup ? 'warm-up' : `set ${nextIndex + 1}`}

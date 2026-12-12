@@ -9,6 +9,8 @@ import {
   assertNoLoggedSets,
   assertReps,
   assertRir,
+  assertRirKept,
+  assertRirLogged,
   assertSetOf,
   assertSetValues,
   checkSessionPatch,
@@ -227,6 +229,22 @@ describe('set values', () => {
     for (const rir of [-1, 6, 1.5, Number.NaN]) {
       expect(codeOf(() => assertRir(rir))).toBe('invalid_rir')
     }
+  })
+
+  it('requires RIR on a new working set, not on a warm-up', () => {
+    expect(codeOf(() => assertRirLogged(0, false))).toBeUndefined()
+    expect(codeOf(() => assertRirLogged(null, true))).toBeUndefined()
+    expect(codeOf(() => assertRirLogged(null, false))).toBe('rir_required')
+  })
+
+  it('keeps RIR on corrections, but lets an older blank set stay blank', () => {
+    const working = (rir: number | null) => ({ rir, isWarmup: false })
+    const warmup = { rir: null, isWarmup: true }
+    expect(codeOf(() => assertRirKept(working(2), working(3)))).toBeUndefined()
+    expect(codeOf(() => assertRirKept(working(2), working(null)))).toBe('rir_required')
+    expect(codeOf(() => assertRirKept(warmup, working(null)))).toBe('rir_required')
+    expect(codeOf(() => assertRirKept(working(2), { rir: null, isWarmup: true }))).toBeUndefined()
+    expect(codeOf(() => assertRirKept(working(null), working(null)))).toBeUndefined()
   })
 
   it('allows a negative load only as bodyweight-plus assistance', () => {

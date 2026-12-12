@@ -139,7 +139,7 @@ describe("Logging a session never changes a past session's data", () => {
     await unchanged('swap it back in B')
     const shrug = await addExercise(c, b, 'ex-barbell-shrug')
     await unchanged('add an exercise to B')
-    await logSet(c, { sessionExerciseId: shrug, loadLb: 135, reps: 12 })
+    await logSet(c, { sessionExerciseId: shrug, loadLb: 135, reps: 12, rir: 2 })
     await unchanged('log a finisher set in B')
     await removeExercise(c, (await row(c, b, 'slot-lower-a-6')).id)
     await unchanged('remove an exercise from B')
@@ -153,6 +153,7 @@ describe("Logging a session never changes a past session's data", () => {
       sessionExerciseId: (await row(c, cId, 'slot-lower-a-1')).id,
       loadLb: 230,
       reps: 4,
+      rir: 2,
     })
     await unchanged('start C and log')
     await abandonSession(c, cId)
@@ -168,7 +169,7 @@ describe("Logging a session never changes a past session's data", () => {
     // Edit mode on B.
     await editSet(c, bSets[0]!, { loadLb: 225, reps: 9, rir: 2, isWarmup: false, note: 'x' })
     await unchanged('edit a set of B')
-    const added = await addSet(c, { sessionExerciseId: bSquat.id, loadLb: 220, reps: 8 })
+    const added = await addSet(c, { sessionExerciseId: bSquat.id, loadLb: 220, reps: 8, rir: 2 })
     await unchanged('add a set to B')
     await voidSetInEdit(c, added)
     await unchanged('void a set of B in Edit mode')
@@ -198,6 +199,7 @@ describe("Logging a session never changes a past session's data", () => {
       sessionExerciseId: (await row(c, b, 'slot-lower-a-1')).id,
       loadLb: 220,
       reps: 10,
+      rir: 2,
     })
     await finishSession(c, b)
     const aSnapshots = structuredClone((await rowsOf(c, a.id)).sessionExercises)
@@ -210,7 +212,7 @@ describe("Logging a session never changes a past session's data", () => {
     c.advance(MIN_MS)
     await editSet(c, a.setIds[0]!, { loadLb: 230, reps: 6, rir: 0, isWarmup: true, note: 'x' })
     await check('edit a set of A')
-    const added = await addSet(c, { sessionExerciseId: a.legExt.id, loadLb: 175, reps: 10 })
+    const added = await addSet(c, { sessionExerciseId: a.legExt.id, loadLb: 175, reps: 10, rir: 2 })
     await check('add a set to A')
     await voidSetInEdit(c, added)
     await check('void a set of A')
@@ -249,13 +251,13 @@ describe("Logging a session never changes a past session's data", () => {
     c.advance(DAY_MS)
     const d = await startSession(c, { gymId: 'gym-1', programDayId: 'day-push' })
     const dRow = await row(c, d, 'slot-push-1')
-    const dSet = await logSet(c, { sessionExerciseId: dRow.id, loadLb: 70, reps: 8 })
+    const dSet = await logSet(c, { sessionExerciseId: dRow.id, loadLb: 70, reps: 8, rir: 2 })
     const snapshotA = structuredClone(await rowsOf(c, a.id))
     const snapshotD = structuredClone(await rowsOf(c, d))
 
     // Logger commands can't reach into the finished session A.
     await expectCode(
-      logSet(c, { sessionExerciseId: a.squat.id, loadLb: 220, reps: 10 }),
+      logSet(c, { sessionExerciseId: a.squat.id, loadLb: 220, reps: 10, rir: 2 }),
       'session_not_in_progress',
     )
     await expectCode(updateSet(c, a.setIds[0]!, { reps: 10 }), 'session_not_in_progress')
@@ -268,7 +270,7 @@ describe("Logging a session never changes a past session's data", () => {
     // Edit mode can't reach into the in-progress session D.
     await expectCode(editSet(c, dSet, { reps: 9 }), 'session_not_editable')
     await expectCode(
-      addSet(c, { sessionExerciseId: dRow.id, loadLb: 70, reps: 8 }),
+      addSet(c, { sessionExerciseId: dRow.id, loadLb: 70, reps: 8, rir: 2 }),
       'session_not_editable',
     )
     await expectCode(voidSetInEdit(c, dSet), 'session_not_editable')

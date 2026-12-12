@@ -15,9 +15,10 @@ export interface SetPatchInput {
   isWarmup: boolean
 }
 
-/** Correct or delete a logged set. */
+/** Correct or delete a logged set, or (with `isNew`) add a missed one. */
 export default function SetEditor({
   set,
+  isNew = false,
   exercise,
   unit,
   stepLb,
@@ -26,6 +27,8 @@ export default function SetEditor({
   onClose,
 }: {
   set: SetView | null
+  /** The set is being added: a working set then needs its RIR. */
+  isNew?: boolean
   exercise: { loadType: LoadType; perHand: boolean }
   unit: UnitSystem
   stepLb: number
@@ -40,6 +43,7 @@ export default function SetEditor({
         <SetEditorForm
           key={set.id}
           set={set}
+          isNew={isNew}
           exercise={exercise}
           unit={unit}
           stepLb={stepLb}
@@ -53,6 +57,7 @@ export default function SetEditor({
 
 function SetEditorForm({
   set,
+  isNew,
   exercise,
   unit,
   stepLb,
@@ -60,6 +65,7 @@ function SetEditorForm({
   onDelete,
 }: {
   set: SetView
+  isNew: boolean
   exercise: { loadType: LoadType; perHand: boolean }
   unit: UnitSystem
   stepLb: number
@@ -70,6 +76,9 @@ function SetEditorForm({
   const [reps, setReps] = useState<number | null>(set.reps)
   const [rir, setRir] = useState<number | null>(set.rir)
   const [isWarmup, setWarmup] = useState(set.isWarmup)
+  // A working set needs its RIR when it's new, had one, or was a warm-up (user decision
+  // 2026-12-12). A set logged blank before that can still be corrected as it is.
+  const rirMissing = !isWarmup && rir === null && (isNew || set.rir !== null || set.isWarmup)
   return (
     <div className={kit.stack}>
       <Field label={`Load (${unit})${exercise.perHand ? ' per hand' : ''}`}>
@@ -85,7 +94,10 @@ function SetEditorForm({
       <Field label="Reps">
         <NumberStepper label="Reps" value={reps} onChange={setReps} step={1} min={0} decimals={0} />
       </Field>
-      <Field label="Reps in reserve">
+      <Field
+        label="Reps in reserve"
+        hint={rirMissing ? 'Pick one to save a working set.' : undefined}
+      >
         <RirChips value={rir} onChange={setRir} />
       </Field>
       <Toggle label="Warm-up set" checked={isWarmup} onChange={setWarmup} />
@@ -97,7 +109,7 @@ function SetEditorForm({
         ) : null}
         <Button
           variant="primary"
-          disabled={loadLb === null || reps === null}
+          disabled={loadLb === null || reps === null || rirMissing}
           onClick={() => onSave({ loadLb: loadLb!, reps: reps!, rir, isWarmup })}
         >
           Save

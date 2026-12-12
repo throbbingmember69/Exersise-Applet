@@ -248,6 +248,7 @@ export default function SessionDetail() {
       />
       <SetEditor
         set={newSetDraft}
+        isNew
         exercise={addingEx ?? { loadType: 'machine', perHand: false }}
         unit={units}
         stepLb={addingEx?.prescription.stepLb ?? 5}

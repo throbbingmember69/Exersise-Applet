@@ -350,7 +350,7 @@ describe('logging sets', () => {
   it('numbers sets per exercise after the highest index used, voided sets included', async () => {
     const c = ctx()
     const { id, squat, legExt } = await lowerA(c)
-    const s0 = await logSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 8 })
+    const s0 = await logSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 8, rir: 2 })
     expect(await c.db.setLogs.get(s0)).toEqual({
       id: s0,
       sessionId: id,
@@ -359,7 +359,7 @@ describe('logging sets', () => {
       setIndex: 0,
       loadLb: 220,
       reps: 8,
-      rir: null,
+      rir: 2,
       isWarmup: false,
       note: '',
       loggedAt: c.now(),
@@ -381,14 +381,14 @@ describe('logging sets', () => {
     expect(await c.db.setLogs.get(e0)).toMatchObject({ setIndex: 0, rir: 0 })
     // The last set was voided: the next index still moves on.
     await voidSet(c, s2)
-    const s3 = await logSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 6 })
+    const s3 = await logSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 6, rir: 2 })
     expect((await c.db.setLogs.get(s3))?.setIndex).toBe(3)
   })
 
   it('validates reps, RIR and load', async () => {
     const c = ctx()
     const { squat } = await lowerA(c)
-    const base = { sessionExerciseId: squat.id, loadLb: 220, reps: 8 }
+    const base = { sessionExerciseId: squat.id, loadLb: 220, reps: 8, rir: 2 }
     await expectCode(logSet(c, { ...base, reps: -1 }), 'invalid_reps')
     await expectCode(logSet(c, { ...base, reps: 7.5 }), 'invalid_reps')
     await expectCode(logSet(c, { ...base, rir: 6 }), 'invalid_rir')
@@ -399,7 +399,13 @@ describe('logging sets', () => {
       logSet(c, { ...base, sessionExerciseId: 'nope' }),
       'session_exercise_not_found',
     )
+    // RIR is required for a working set (user decision 2026-12-12), not for a warm-up.
+    await expectCode(logSet(c, { ...base, rir: undefined }), 'rir_required')
+    await expectCode(logSet(c, { ...base, rir: null }), 'rir_required')
     expect(await c.db.setLogs.count()).toBe(0)
+    await expect(logSet(c, { ...base, rir: null, isWarmup: true })).resolves.toEqual(
+      expect.any(String),
+    )
     // A failed set (0 reps) is a valid set.
     await expect(logSet(c, { ...base, reps: 0, rir: 0 })).resolves.toEqual(expect.any(String))
   })
@@ -408,14 +414,14 @@ describe('logging sets', () => {
     const c = ctx()
     const id = await startSession(c, { gymId: 'gym-1', programDayId: 'day-pull' })
     const chin = await rowFor(c, id, 'slot-pull-1')
-    const setId = await logSet(c, { sessionExerciseId: chin.id, loadLb: -20, reps: 8 })
+    const setId = await logSet(c, { sessionExerciseId: chin.id, loadLb: -20, reps: 8, rir: 2 })
     expect((await c.db.setLogs.get(setId))?.loadLb).toBe(-20)
   })
 
   it('corrects and voids sets while in progress, without stamping editedAt', async () => {
     const c = ctx()
     const { squat } = await lowerA(c)
-    const setId = await logSet(c, { sessionExerciseId: squat.id, loadLb: 2200, reps: 8 })
+    const setId = await logSet(c, { sessionExerciseId: squat.id, loadLb: 2200, reps: 8, rir: 2 })
     await updateSet(c, setId, { loadLb: 220, rir: 2, note: 'typo fixed' })
     expect(await c.db.setLogs.get(setId)).toMatchObject({
       loadLb: 220,
@@ -424,8 +430,10 @@ describe('logging sets', () => {
       note: 'typo fixed',
       editedAt: null,
     })
-    await updateSet(c, setId, { rir: null })
-    expect((await c.db.setLogs.get(setId))?.rir).toBeNull()
+    // A working set's RIR can be changed but not removed.
+    await expectCode(updateSet(c, setId, { rir: null }), 'rir_required')
+    await updateSet(c, setId, { rir: 3 })
+    expect((await c.db.setLogs.get(setId))?.rir).toBe(3)
     await expectCode(updateSet(c, setId, { loadLb: -1 }), 'invalid_load')
     await expectCode(updateSet(c, setId, { reps: -2 }), 'invalid_reps')
     await expectCode(updateSet(c, setId, { setIndex: 5 } as never), 'field_not_editable')
@@ -436,15 +444,34 @@ describe('logging sets', () => {
     await expectCode(updateSet(c, setId, { reps: 9 }), 'set_voided')
   })
 
+  it('needs RIR when a warm-up becomes a working set, but leaves older blank sets alone', async () => {
+    const c = ctx()
+    const { squat } = await lowerA(c)
+    const warmup = await logSet(c, {
+      sessionExerciseId: squat.id,
+      loadLb: 135,
+      reps: 5,
+      isWarmup: true,
+    })
+    await expectCode(updateSet(c, warmup, { isWarmup: false }), 'rir_required')
+    await updateSet(c, warmup, { isWarmup: false, rir: 4 })
+    expect(await c.db.setLogs.get(warmup)).toMatchObject({ isWarmup: false, rir: 4 })
+    // A working set logged before RIR was required (blank RIR) can still be corrected as is.
+    const legacy = await logSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 8, rir: 1 })
+    await c.db.setLogs.update(legacy, { rir: null })
+    await updateSet(c, legacy, { reps: 9, rir: null })
+    expect(await c.db.setLogs.get(legacy)).toMatchObject({ reps: 9, rir: null })
+  })
+
   it('refuses logger writes once the session is finished or abandoned', async () => {
     for (const end of [finishSession, abandonSession]) {
       const c = ctx()
       const { id, squat } = await lowerA(c)
-      const setId = await logSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 8 })
+      const setId = await logSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 8, rir: 2 })
       await end(c, id)
       const before = await c.db.setLogs.toArray()
       await expectCode(
-        logSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 8 }),
+        logSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 8, rir: 2 }),
         'session_not_in_progress',
       )
       await expectCode(updateSet(c, setId, { reps: 10 }), 'session_not_in_progress')
@@ -483,7 +510,7 @@ describe('swapping, adding and removing exercises', () => {
     const before = await rowsOf(c, id)
     const deadlift = before[0]!
     // A set logged then voided doesn't block the swap and is dropped with the row.
-    const voided = await logSet(c, { sessionExerciseId: deadlift.id, loadLb: 315, reps: 3 })
+    const voided = await logSet(c, { sessionExerciseId: deadlift.id, loadLb: 315, reps: 3, rir: 2 })
     await voidSet(c, voided)
     const newId = await swapExercise(c, deadlift.id, 'ex-rdl')
     expect(newId).not.toBe(deadlift.id)
@@ -550,7 +577,7 @@ describe('swapping, adding and removing exercises', () => {
     await expectCode(swapExercise(c, deadlift.id, 'ex-nope'), 'exercise_not_found')
     await c.db.exercises.update('ex-rdl', { archivedAt: 1 })
     await expectCode(swapExercise(c, deadlift.id, 'ex-rdl'), 'exercise_archived')
-    await logSet(c, { sessionExerciseId: deadlift.id, loadLb: 315, reps: 5 })
+    await logSet(c, { sessionExerciseId: deadlift.id, loadLb: 315, reps: 5, rir: 2 })
     await expectCode(swapExercise(c, deadlift.id, 'ex-leg-press'), 'has_sets', {
       sessionExerciseId: deadlift.id,
     })
@@ -657,13 +684,13 @@ describe('swapping, adding and removing exercises', () => {
     const c = ctx()
     const id = await startSession(c, { gymId: 'gym-1', programDayId: 'day-lower-a' })
     const [squat, legExt] = await rowsOf(c, id)
-    const voided = await logSet(c, { sessionExerciseId: legExt!.id, loadLb: 170, reps: 12 })
+    const voided = await logSet(c, { sessionExerciseId: legExt!.id, loadLb: 170, reps: 12, rir: 2 })
     await voidSet(c, voided)
     await removeExercise(c, legExt!.id)
     expect(await c.db.sessionExercises.get(legExt!.id)).toBeUndefined()
     expect(await c.db.setLogs.get(voided)).toBeUndefined()
     expect((await rowsOf(c, id)).map((r) => r.order)).toEqual([0, 2, 3, 4, 5])
-    await logSet(c, { sessionExerciseId: squat!.id, loadLb: 220, reps: 8 })
+    await logSet(c, { sessionExerciseId: squat!.id, loadLb: 220, reps: 8, rir: 2 })
     await expectCode(removeExercise(c, squat!.id), 'has_sets')
     await expectCode(removeExercise(c, 'nope'), 'session_exercise_not_found')
   })
@@ -713,7 +740,7 @@ describe('finishing and abandoning', () => {
     const id = await startSession(c, { gymId: 'gym-1', programDayId: 'day-lower-a' })
     const squat = await rowFor(c, id, 'slot-lower-a-1')
     for (let i = 0; i < 4; i++) {
-      await logSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 10 })
+      await logSet(c, { sessionExerciseId: squat.id, loadLb: 220, reps: 10, rir: 2 })
     }
     await abandonSession(c, id)
     expect(await c.db.sessions.get(id)).toMatchObject({

@@ -23,7 +23,7 @@ Rules every screen follows so the app feels like one product. The design brief: 
 | Status label | `Badge tone="good\|warn\|bad\|accent"` |
 | Big number | `Stat value label` |
 | Number input | `NumberStepper` (reps, kcal, %), `MassInput` (anything in lb/kg) |
-| RIR | `RirChips` |
+| RIR | `RirChips` (required for a working set: keep the log/save button disabled until one is picked, with a short "pick one" hint) |
 | Toggle | `Toggle` |
 | Labeled field | `Field label htmlFor hint` + `<input className={kitStyles.input}>` (import `styles` from `@/ui/kit.module.css`) |
 | Chart | `LineChart` (dates + series, optional band) |

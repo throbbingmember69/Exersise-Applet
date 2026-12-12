@@ -214,6 +214,30 @@ export function assertRir(rir: number | null): void {
   }
 }
 
+/**
+ * A newly logged working set needs its RIR (user decision 2026-12-12, "RIR required"); a warm-up
+ * doesn't.
+ */
+export function assertRirLogged(rir: number | null, isWarmup: boolean): void {
+  if (rir === null && !isWarmup) {
+    throw new ServiceError('rir_required', 'Pick the RIR (reps in reserve) for this set.')
+  }
+}
+
+/**
+ * A correction can't leave a working set without RIR when it had one, or turn a warm-up into a
+ * working set without one. Sets logged before RIR was required may stay blank.
+ */
+export function assertRirKept(
+  before: Pick<SetLog, 'rir' | 'isWarmup'>,
+  after: Pick<SetLog, 'rir' | 'isWarmup'>,
+): void {
+  if (after.isWarmup || after.rir !== null) return
+  if (before.rir !== null || before.isWarmup) {
+    throw new ServiceError('rir_required', 'A working set needs its RIR (reps in reserve).')
+  }
+}
+
 /** Load: a finite number; ≥ 0 except bodyweight-plus (added load, ≤ 0 when assisted). */
 export function assertLoad(loadLb: number, loadType: LoadType): void {
   if (typeof loadLb !== 'number' || !Number.isFinite(loadLb)) {
