@@ -853,9 +853,9 @@ describe('bodyCsv', () => {
     expect(bodyCsv(deepFreeze(structuredClone(entries)))).toBe(
       [
         BODY_CSV_HEADER.join(','),
-        '2026-09-24,163,14.3,132,55.3,12.7,5,seed,Baseline from the spec (smart scale)',
-        '2026-09-26,162.4,,,,,,user,',
-        '2026-10-01,162.039763,14.1,,,,,user,"\'=after, ""cardio"""',
+        '2026-09-24,163,14.3,,132,55.3,12.7,5,seed,Baseline from the spec (smart scale)',
+        '2026-09-26,162.4,,,,,,,user,',
+        '2026-10-01,162.039763,14.1,,,,,,user,"\'=after, ""cardio"""',
         '',
       ].join('\r\n'),
     )
@@ -863,6 +863,7 @@ describe('bodyCsv', () => {
       'date',
       'weight_lb',
       'body_fat_pct',
+      'body_fat_corrected_pct',
       'muscle_mass_lb',
       'skeletal_muscle_pct',
       'subcut_fat_pct',
@@ -870,6 +871,15 @@ describe('bodyCsv', () => {
       'source',
       'note',
     ])
+  })
+
+  it('puts the DEXA-corrected body fat beside what the scale logged', () => {
+    const corrected = new Map([[d('2026-10-01'), 17.1]])
+    const lines = bodyCsv(entries, {}, corrected).split('\r\n')
+    expect(lines[1]).toBe(
+      '2026-09-24,163,14.3,,132,55.3,12.7,5,seed,Baseline from the spec (smart scale)',
+    )
+    expect(lines[3]).toMatch(/^2026-10-01,162\.039763,14\.1,17\.1,/)
   })
 
   it('supports the BOM option', () => {

@@ -212,6 +212,15 @@ async function addRealisticHistory(c: Pick<ServiceCtx, 'db'>): Promise<void> {
     body('2026-09-27', 216, { voidedAt: T0 + 3 * DAY, note: 'typo' }),
     body('2026-10-01', null, { bodyFatPct: 14.0, visceralRating: 5 }),
   ])
+  await db.dexaScans.add({
+    date: d('2026-09-27'),
+    totalMassLb: 180,
+    fatMassLb: 36,
+    scaleBodyFatPct: 16.5,
+    createdAt: T0,
+    updatedAt: T0,
+    voidedAt: null,
+  })
   const food = (date: string, kcal: number | null, extra: Partial<NutritionEntry> = {}) => ({
     date: d(date),
     kcal,

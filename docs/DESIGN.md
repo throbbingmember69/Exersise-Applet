@@ -165,6 +165,7 @@
 | `setLogs` | `id, sessionId, sessionExerciseId, exerciseId` | sessionId, sessionExerciseId, exerciseId (denormalized), setIndex, loadLb (per hand or per limb as written; added load for bodyweight_plus, may be ≤ 0), reps (weaker side for unilateral), rir 0–5\|null, isWarmup, note, loggedAt, editedAt\|null, voidedAt\|null | free while in progress; after finish, only in Edit mode |
 | `cardioLogs` (schema v4) | `id, sessionId, date` | sessionId, date (the session's, denormalized), modality ('bike'\|'incline_walk'\|'elliptical'\|'rower'\|'stair'\|'run'\|'other'), minutes (1–180), intensity ('easy'\|'moderate'\|'hard'), avgHeartRate\|null, note, loggedAt, editedAt\|null, voidedAt\|null | like `setLogs`: free while the session is in progress, Edit mode only once it's finished; voided, never deleted |
 | `bodyEntries` | `date` | weightLb\|null, bodyFatPct\|null, muscleMassLb\|null, skeletalMusclePct\|null, subcutFatPct\|null, visceralRating\|null, source ('seed'\|'user'), note, createdAt, updatedAt, voidedAt\|null | editable; a user entry replaces a seed entry on the same date |
+| `dexaScans` (schema v6) | `date` | totalMassLb, fatMassLb, scaleBodyFatPct\|null (typed scale value; null = pair with logged readings), createdAt, updatedAt, voidedAt\|null | editable; one per date; body fat, offset and corrected readings are derived (`domain/dexa.ts`) |
 | `nutritionEntries` | `date` | kcal\|null, proteinG\|null, carbsG\|null, fatG\|null, steps\|null, updatedAt | editable (daily totals) |
 | `phases` | `id, startDate, status` | type, startDate, endDate\|null, status ('active'\|'ended'), prevPhaseId\|null, parentPhaseId\|null (reserved for diet breaks), rateMinPct < rateMaxPct, targetRatePct, maintenanceKcalAtStart (unrounded), maintenanceSource ('formula'\|'measured'\|'manual'), trendWeightLbAtStart, bodyFatPctAtStart\|null, bfQuality, leanMassLbAtStart\|null, proteinBasis ('bodyweight'\|'leanMass'\|'bodyweight_fallback'), proteinGPerKg, fatPct, bfCeilingPct\|null, bfTargetPct\|null, plannedWeeks, maxWeeks, endReason\|null, createdAt | immutable except endDate, status, endReason |
 | `targetRevisions` | `id, phaseId, effectiveDate, [phaseId+effectiveDate]` | phaseId, effectiveDate, kcal, proteinG, fatPct, source ('phase_start'\|'checkin'\|'manual'), checkInId\|null, note, createdAt | append-only |
@@ -216,7 +217,7 @@ Core types: `LocalDate` (branded string), `Branch = 'start'|'calibration'|'calib
   - **Rate bands:** bulk 0.25/0.5, cut −0.75/−0.5, maintenance −0.25/0.25.
   - **Protein and fat:** bulkProteinGPerKgBw 2.0, maintProteinGPerKgBw 2.0, cutProteinGPerKgLbm 2.7, cutProteinFallbackGPerKgBw 2.2, fatPct 25, kcalRoundTo 50, proteinRoundTo 5, surplusWarnPct 15.
   - **Check-in:** checkinStepKcal 150, checkinMaintStepKcal 100, checkinMissesRequired 2, cutStepsAlternative 2000.
-  - **Body data:** weighInConfirmDeviationPct 3, sevenDayAvgMinReadings 3, bfSmoothN 3, bfSmoothWindowDays 28, bfSmoothMin 2, bfSingleFallbackDays 90.
+  - **Body data:** weighInConfirmDeviationPct 3, sevenDayAvgMinReadings 3, bfSmoothN 3, bfSmoothWindowDays 28, bfSmoothMin 2, bfSingleFallbackDays 90, dexaPairWindowDays 14.
   - **Phases:** bulkBfCeilingPct 18, cutBfTargetPct 12, bulkPlannedWeeks 20, bulkMaxWeeks 26, cutPlannedWeeks 14, cutMaxWeeks 16, maintWeeks 4, cutStrengthDropPct 5, strengthLookbackDays 21, strengthWindowDays 7.
   - **Training:** weeklyVolumeMin 10, weeklyVolumeMax 20, sessionCap 11, stallWindow 3, missesBeforeDrop 2, dropPct 10, e1rmRepCutoff 12, deloadStallCount 3, deloadJointPainHits 2, deloadJointPainWindow 3, deloadSetFraction 0.5, deloadLoadCutPct 10, deloadSessions 5, stallRemedyWeeks 2, trainingWeekStartDay 1, rampEveryWeeks 3, backupReminderDays 7.
   - All are editable. Evidence-tagged values show a warning when set outside their evidence range.
@@ -317,6 +318,11 @@ Core types: `LocalDate` (branded string), `Branch = 'start'|'calibration'|'calib
 - `plannedWeeklyVolume(slots, resolve, days?, include = 'required')` and `plannedDayVolume(slots, resolve, include = 'required')` count required slots unless asked for `'optional'` or `'all'`. `plannedOptionalVolume` gives the optional sets on offer, and `addVolume` adds two totals.
 - Planned flags judge required + optional. The per-session cap warning uses `'all'`. Logged volume counts whatever was done.
 - Session snapshots record `prescription.optional: true` only for optional slots. The logger's `prescribedSetCount` and the finish sheet's missed sets use required exercises only.
+
+**dexa.ts (schema v6, 2026-12-25)**
+- `dexaCalibrations(scans, readings, asOf, s)`: live scans up to `asOf`, each with its scale value (typed, else the mean of the `bfSmoothN` nearest readings within `dexaPairWindowDays`) and offset (scan − scale, points; null when nothing to compare with).
+- `scaleOffsetOn(calibrations, date)`: linear between scans, constant outside them. `correctScaleBodyFat` adds it to a reading.
+- `bodycomp.ts` `smoothedBodyFat(entries, asOf, s, scans)`: the latest scan plus the corrected readings after it, then the usual last-N mean; `quality: 'dexa'` while a scan is among them.
 
 **cardio.ts (schema v4, 2026-11-21)**
 - `cardioTarget({sessions, logs}, date, s): {minutes, weekStart, sessionsAtTarget, sessionsNeeded, nextMinutes, atMax}`. Replayed from history, never stored:

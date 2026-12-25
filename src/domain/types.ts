@@ -324,6 +324,21 @@ export interface BodyEntry {
   voidedAt: EpochMs | null
 }
 
+/** A DEXA body scan: the reference the smart scale's body fat is corrected against. */
+export interface DexaScan {
+  /** One scan per date (primary key). */
+  date: LocalDate
+  /** Total mass from the report (fat + lean + bone). */
+  totalMassLb: number
+  /** Fat mass from the report. Body fat is derived: fat ÷ total mass. */
+  fatMassLb: number
+  /** What the scale read that day, if typed in; null = pair with the logged readings nearby. */
+  scaleBodyFatPct: number | null
+  createdAt: EpochMs
+  updatedAt: EpochMs
+  voidedAt: EpochMs | null
+}
+
 export interface NutritionEntry {
   /** One entry per date (primary key). A day counts as logged when kcal is present. */
   date: LocalDate
@@ -340,7 +355,8 @@ export interface NutritionEntry {
 export type PhaseType = 'bulk' | 'maintenance' | 'cut'
 export type PhaseStatus = 'active' | 'ended'
 export type MaintenanceSource = 'formula' | 'measured' | 'manual'
-export type BodyFatQuality = 'smoothed' | 'single' | 'none'
+/** 'dexa' = the figure includes a DEXA scan. */
+export type BodyFatQuality = 'smoothed' | 'single' | 'dexa' | 'none'
 export type ProteinBasis = 'bodyweight' | 'leanMass' | 'bodyweight_fallback'
 
 export interface Phase {

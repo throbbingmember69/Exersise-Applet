@@ -14,6 +14,7 @@ import type {
   BodyEntry,
   CardioLog,
   CheckIn,
+  DexaScan,
   EpochMs,
   Exercise,
   Gym,
@@ -41,9 +42,10 @@ export const BACKUP_FORMAT = 'exersise-applet-backup'
  * Schema 2 (October 10 2026): `Exercise.formUrl`. Schema 3 (October 18 2026): `Muscle.trackedFrom`.
  * Schema 4 (November 21 2026): the `cardioLogs` table and the November program update.
  * Schema 5 (November 21 2026): `ProgramSlot.optional` and the smaller-muscles update.
+ * Schema 6 (December 25 2026): the `dexaScans` table and the 'dexa' body-fat quality.
  * Older files are migrated on import.
  */
-export const BACKUP_SCHEMA_VERSION = 5
+export const BACKUP_SCHEMA_VERSION = 6
 
 /** Every persisted table. This list is the Dexie table-name contract. */
 export const TABLE_NAMES = [
@@ -63,6 +65,7 @@ export const TABLE_NAMES = [
   'setLogs',
   'cardioLogs',
   'bodyEntries',
+  'dexaScans',
   'nutritionEntries',
   'phases',
   'targetRevisions',
@@ -90,6 +93,7 @@ export interface TableRows {
   setLogs: SetLog
   cardioLogs: CardioLog
   bodyEntries: BodyEntry
+  dexaScans: DexaScan
   nutritionEntries: NutritionEntry
   phases: Phase
   targetRevisions: TargetRevision
@@ -377,6 +381,16 @@ const bodyEntryRow = z.object({
   voidedAt: z.nullable(epochMs),
 })
 
+const dexaScanRow = z.object({
+  date: localDate,
+  totalMassLb: positive,
+  fatMassLb: nonNegative,
+  scaleBodyFatPct: z.nullable(pct),
+  createdAt: epochMs,
+  updatedAt: epochMs,
+  voidedAt: z.nullable(epochMs),
+})
+
 const nutritionEntryRow = z.object({
   date: localDate,
   kcal: z.nullable(nonNegative),
@@ -402,7 +416,7 @@ const phaseRow = z.object({
   maintenanceSource: z.enum(['formula', 'measured', 'manual']),
   trendWeightLbAtStart: positive,
   bodyFatPctAtStart: z.nullable(pct),
-  bfQuality: z.enum(['smoothed', 'single', 'none']),
+  bfQuality: z.enum(['smoothed', 'single', 'dexa', 'none']),
   leanMassLbAtStart: z.nullable(positive),
   proteinBasis: z.enum(['bodyweight', 'leanMass', 'bodyweight_fallback']),
   proteinGPerKg: nonNegative,
@@ -505,6 +519,7 @@ export const rowSchemas = {
   setLogs: setLogRow,
   cardioLogs: cardioLogRow,
   bodyEntries: bodyEntryRow,
+  dexaScans: dexaScanRow,
   nutritionEntries: nutritionEntryRow,
   phases: phaseRow,
   targetRevisions: targetRevisionRow,
@@ -563,6 +578,7 @@ export const PRIMARY_KEYS = {
   setLogs: 'id',
   cardioLogs: 'id',
   bodyEntries: 'date',
+  dexaScans: 'date',
   nutritionEntries: 'date',
   phases: 'id',
   targetRevisions: 'id',
@@ -592,6 +608,7 @@ export const backupSchema = z.object({
     setLogs: z.array(setLogRow),
     cardioLogs: z.array(cardioLogRow),
     bodyEntries: z.array(bodyEntryRow),
+    dexaScans: z.array(dexaScanRow),
     nutritionEntries: z.array(nutritionEntryRow),
     phases: z.array(phaseRow),
     targetRevisions: z.array(targetRevisionRow),

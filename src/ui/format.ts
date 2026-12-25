@@ -16,6 +16,11 @@ const dateFmt = new Intl.DateTimeFormat(undefined, {
   month: 'short',
 })
 const shortDateFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })
+const longDateFmt = new Intl.DateTimeFormat(undefined, {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
 const intFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
 
 /** A LocalDate at local noon (never `new Date('YYYY-MM-DD')`, which is UTC midnight). */
@@ -32,6 +37,11 @@ export function formatDate(date: LocalDate): string {
 /** "28 Sep". */
 export function formatShortDate(date: LocalDate): string {
   return shortDateFmt.format(atNoon(date))
+}
+
+/** "28 Sep 2026", for lists that span years. */
+export function formatDateWithYear(date: LocalDate): string {
+  return longDateFmt.format(atNoon(date))
 }
 
 /** "3,000 kcal". */
@@ -52,6 +62,13 @@ export function formatInt(n: number): string {
 export function formatSigned(n: number): string {
   const r = Math.round(n)
   return r > 0 ? `+${intFmt.format(r)}` : r < 0 ? `−${intFmt.format(-r)}` : '0'
+}
+
+/** Percentage points, signed: "+3.2 points", "−0.4 points". */
+export function formatPoints(points: number): string {
+  const text = Math.abs(points).toFixed(1)
+  const sign = text === '0.0' ? '' : points > 0 ? '+' : '−'
+  return `${sign}${text} points`
 }
 
 /**

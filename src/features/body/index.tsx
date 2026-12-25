@@ -2,14 +2,15 @@ import { useMemo, useState } from 'react'
 import { useCommand, useLive, useToday, useUnits } from '@/app/hooks'
 import { formatMassWithUnit, lbToDisplay } from '@/domain/units'
 import { restoreBodyEntry, saveScaleReading, voidBodyEntry } from '@/services/nutrition/body'
-import { getBodyView } from '@/services/nutrition/queries'
-import { formatDate } from '@/ui/format'
+import { getBodyView, type BodyEntryView, type BodyView } from '@/services/nutrition/queries'
+import { formatDate, formatPoints } from '@/ui/format'
 import { Badge, Button, Card, Field, PageHeader, Stack, Stat } from '@/ui/kit'
 import kit from '@/ui/kit.module.css'
 import LineChart from '@/ui/LineChart'
 import MassInput from '@/ui/MassInput'
 import NumberStepper from '@/ui/NumberStepper'
 import Spinner from '@/ui/Spinner'
+import DexaCard from './DexaCard'
 import WeighInCard from './WeighInCard'
 import styles from './body.module.css'
 
@@ -110,9 +111,7 @@ export default function Body() {
             <div className={styles.stats}>
               <Stat
                 value={comp.smoothedBodyFat ? `${comp.smoothedBodyFat.pct.toFixed(1)}%` : '—'}
-                label={
-                  comp.smoothedBodyFat?.quality === 'single' ? 'Body fat (1 reading)' : 'Body fat'
-                }
+                label={bodyFatLabel(view)}
               />
               <Stat
                 value={comp.leanMassLb !== null ? formatMassWithUnit(comp.leanMassLb, units) : '—'}
@@ -122,20 +121,24 @@ export default function Body() {
               <Stat value={comp.bmi !== null ? comp.bmi.toFixed(1) : '—'} label="BMI" />
             </div>
             <p className={styles.muted}>
-              Scale body fat can be off by several points; watch the multi-week trend.
+              {view.scaleCorrectionPct === null
+                ? 'Scale body fat can be off by several points; watch the multi-week trend. A DEXA scan corrects it.'
+                : `Scale body fat is corrected by ${formatPoints(view.scaleCorrectionPct)} to match your DEXA scan.`}
             </p>
           </Card>
         ) : null}
+
+        <DexaCard scans={view.dexaScans} voidedDates={view.voidedDexaDates} today={today} />
 
         <ScaleReadingCard today={today} />
 
         <Card title="Entries">
           <ul className={styles.entries}>
             {view.entries.slice(0, 30).map((e) => (
-              <EntryRow key={e.date} entry={e} voided={false} />
+              <EntryRow key={e.date} entry={e} corrected={e.correctedBodyFatPct} voided={false} />
             ))}
             {view.voidedEntries.map((e) => (
-              <EntryRow key={`v-${e.date}`} entry={e} voided />
+              <EntryRow key={`v-${e.date}`} entry={e} corrected={null} voided />
             ))}
           </ul>
         </Card>
@@ -144,11 +147,26 @@ export default function Body() {
   )
 }
 
+function bodyFatLabel(view: BodyView): string {
+  const bf = view.bodyComposition?.smoothedBodyFat
+  if (bf?.quality === 'dexa') return bf.n === 1 ? 'Body fat (DEXA)' : 'Body fat (DEXA + scale)'
+  return bf?.quality === 'single' ? 'Body fat (1 reading)' : 'Body fat'
+}
+
+/** "18.2% BF (scale 15.0%)" once a DEXA scan corrects the scale, else what the scale logged. */
+function bodyFatText(logged: number, corrected: number | null): string {
+  return corrected === null
+    ? `${logged}% BF`
+    : `${corrected.toFixed(1)}% BF (scale ${logged.toFixed(1)}%)`
+}
+
 function EntryRow({
   entry,
+  corrected,
   voided,
 }: {
   entry: import('@/domain/types').BodyEntry
+  corrected: BodyEntryView['correctedBodyFatPct']
   voided: boolean
 }) {
   const units = useUnits()
@@ -167,7 +185,7 @@ function EntryRow({
         <span className={styles.muted}>
           {' '}
           {entry.weightLb !== null ? formatMassWithUnit(entry.weightLb, units) : ''}
-          {entry.bodyFatPct !== null ? ` · ${entry.bodyFatPct}% BF` : ''}
+          {entry.bodyFatPct !== null ? ` · ${bodyFatText(entry.bodyFatPct, corrected)}` : ''}
         </span>
       </span>
       {voided ? (

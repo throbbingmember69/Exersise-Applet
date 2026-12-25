@@ -11,6 +11,7 @@ import {
   v1ToV2 as realV1ToV2,
   v3ToV4 as realV3ToV4,
   v4ToV5 as realV4ToV5,
+  v5ToV6 as realV5ToV6,
   type Migration,
 } from '.'
 
@@ -89,6 +90,7 @@ function v1Tables(): Record<string, unknown[]> {
   const tables: Record<string, unknown[]> = {}
   for (const name of TABLE_NAMES) tables[name] = structuredClone([...(rows[name] ?? [])])
   delete tables.cardioLogs // added in schema 4
+  delete tables.dexaScans // added in schema 6
   tables.exercises = tables.exercises!.map((e) => {
     const { formUrl: _formUrl, ...v1 } = e as Record<string, unknown>
     return v1
@@ -112,8 +114,9 @@ describe('v1 → v2 (October 2026 update)', () => {
     const tables = v1Tables()
     const raw = deepFreeze(file(1, tables))
     const out = migrateBackup(raw) as { schemaVersion: number; tables: Record<string, unknown[]> }
-    expect(out.schemaVersion).toBe(5)
+    expect(out.schemaVersion).toBe(BACKUP_SCHEMA_VERSION)
     expect(out.tables.cardioLogs).toEqual([])
+    expect(out.tables.dexaScans).toEqual([])
     for (const name of ['profile', 'sessions', 'setLogs', 'bodyEntries', 'nutritionEntries']) {
       expect(out.tables[name], name).toBe(tables[name])
     }
@@ -162,7 +165,7 @@ describe('v3 → v4 (November 2026 update and cardio log)', () => {
     const tables = v3Tables()
     const raw = deepFreeze(file(3, tables))
     const out = migrateBackup(raw) as { schemaVersion: number; tables: Record<string, unknown[]> }
-    expect(out.schemaVersion).toBe(5)
+    expect(out.schemaVersion).toBe(BACKUP_SCHEMA_VERSION)
     expect(out.tables.cardioLogs).toEqual([])
     for (const name of ['profile', 'sessions', 'setLogs', 'bodyEntries', 'nutritionEntries'])
       expect(out.tables[name], name).toBe(tables[name])
@@ -207,7 +210,7 @@ describe('v4 → v5 (smaller muscles and optional slots)', () => {
       schemaVersion: number
       tables: Record<string, Record<string, unknown>[]>
     }
-    expect(out.schemaVersion).toBe(5)
+    expect(out.schemaVersion).toBe(BACKUP_SCHEMA_VERSION)
     for (const name of ['profile', 'sessions', 'setLogs', 'bodyEntries', 'cardioLogs'])
       expect(out.tables[name], name).toBe(tables[name])
     expect(parseBackup(out).ok).toBe(true)
@@ -224,6 +227,17 @@ describe('v4 → v5 (smaller muscles and optional slots)', () => {
     expect(
       realV4ToV5.upgradeTables({ programSlots: [{ id: 's1' }, 'junk'], muscles: 'oops' }),
     ).toEqual({ programSlots: [{ id: 's1', optional: false }, 'junk'], muscles: 'oops' })
+  })
+})
+
+describe('v5 → v6 (DEXA scans)', () => {
+  it('adds an empty scans table, keeps one a file already has, and touches nothing else', () => {
+    const bodyEntries = [{ date: '2026-10-01' }]
+    const out = realV5ToV6.upgradeTables(deepFreeze({ bodyEntries }))
+    expect(out).toEqual({ bodyEntries, dexaScans: [] })
+    expect(out.bodyEntries).toBe(bodyEntries)
+    const dexaScans = [{ date: '2026-10-01' }]
+    expect(realV5ToV6.upgradeTables({ dexaScans })).toEqual({ dexaScans })
   })
 })
 

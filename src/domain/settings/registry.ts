@@ -469,6 +469,18 @@ export const SETTINGS_REGISTRY = [
     step: 1,
     help: 'A lone reading older than this is ignored.',
   },
+  {
+    key: 'dexaPairWindowDays',
+    label: 'DEXA: days to match the scale',
+    group: 'body',
+    tag: 'Heuristic',
+    unit: 'days',
+    default: 14,
+    min: 0,
+    max: 60,
+    step: 1,
+    help: 'A scan is compared with the scale readings nearest to it, up to this many days before or after, to work out how far off the scale is.',
+  },
 
   // ── Phases ──────────────────────────────────────────────────────────────
   {

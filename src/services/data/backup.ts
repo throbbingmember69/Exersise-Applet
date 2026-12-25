@@ -35,6 +35,7 @@ export const HISTORY_TABLES = [
   'setLogs',
   'cardioLogs',
   'bodyEntries',
+  'dexaScans',
   'nutritionEntries',
   'phases',
   'targetRevisions',
@@ -221,17 +222,18 @@ export async function getBackupReminder(
   ctx: Pick<ServiceCtx, 'db' | 'now'>,
 ): Promise<BackupReminder> {
   const { db } = ctx
-  const [settings, stored, sessions, nutrition, weighIns] = await Promise.all([
+  const [settings, stored, sessions, nutrition, weighIns, scans] = await Promise.all([
     loadSettings(ctx),
     getAppState<unknown>(ctx, LAST_BACKUP_AT_KEY),
     db.sessions.count(),
     db.nutritionEntries.count(),
     db.bodyEntries.filter((b) => b.source === 'user').count(),
+    db.dexaScans.count(),
   ])
   const lastBackupAt = typeof stored === 'number' && Number.isFinite(stored) ? stored : null
   if (lastBackupAt === null) {
     // Nothing but the seed yet: nothing to lose.
-    return { lastBackupAt, daysSince: null, due: sessions + nutrition + weighIns > 0 }
+    return { lastBackupAt, daysSince: null, due: sessions + nutrition + weighIns + scans > 0 }
   }
   const daysSince = daysBetween(localDateOf(lastBackupAt), today(ctx))
   return { lastBackupAt, daysSince, due: daysSince >= settings.backupReminderDays }
@@ -244,6 +246,7 @@ export async function currentHistoryCounts(ctx: Pick<ServiceCtx, 'db'>): Promise
     setLogs,
     cardioLogs,
     bodyEntries,
+    dexaScans,
     nutritionEntries,
     phases,
     targetRevisions,
@@ -253,6 +256,7 @@ export async function currentHistoryCounts(ctx: Pick<ServiceCtx, 'db'>): Promise
     db.setLogs.count(),
     db.cardioLogs.count(),
     db.bodyEntries.filter((b) => b.source === 'user').count(),
+    db.dexaScans.count(),
     db.nutritionEntries.count(),
     db.phases.count(),
     db.targetRevisions.count(),
@@ -268,6 +272,7 @@ export async function currentHistoryCounts(ctx: Pick<ServiceCtx, 'db'>): Promise
     setLogs,
     cardioLogs,
     bodyEntries,
+    dexaScans,
     nutritionEntries,
     phases,
     targetRevisions,
@@ -292,6 +297,7 @@ function historyCounts(t: BackupTables): HistoryCounts {
     setLogs: t.setLogs.length,
     cardioLogs: t.cardioLogs.length,
     bodyEntries: t.bodyEntries.filter((b) => b.source === 'user').length,
+    dexaScans: t.dexaScans.length,
     nutritionEntries: t.nutritionEntries.length,
     phases: t.phases.length,
     targetRevisions: t.targetRevisions.length,

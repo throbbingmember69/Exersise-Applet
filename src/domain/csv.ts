@@ -64,6 +64,7 @@ export const BODY_CSV_HEADER = [
   'date',
   'weight_lb',
   'body_fat_pct',
+  'body_fat_corrected_pct',
   'muscle_mass_lb',
   'skeletal_muscle_pct',
   'subcut_fat_pct',
@@ -190,8 +191,15 @@ export function cardioCsv(input: CardioCsvInput, options?: CsvOptions): string {
   return toCsv(CARDIO_CSV_HEADER, rows, options)
 }
 
-/** Body entries by date, voided entries excluded. */
-export function bodyCsv(entries: readonly BodyEntry[], options?: CsvOptions): string {
+/**
+ * Body entries by date, voided entries excluded. `body_fat_pct` is what the scale logged;
+ * `corrected` holds the DEXA-corrected values by date (blank where there is none).
+ */
+export function bodyCsv(
+  entries: readonly BodyEntry[],
+  options?: CsvOptions,
+  corrected: ReadonlyMap<LocalDate, number> = new Map(),
+): string {
   const rows = entries
     .filter(isLive)
     .sort(byDate)
@@ -199,6 +207,7 @@ export function bodyCsv(entries: readonly BodyEntry[], options?: CsvOptions): st
       e.date,
       e.weightLb,
       e.bodyFatPct,
+      corrected.get(e.date) ?? null,
       e.muscleMassLb,
       e.skeletalMusclePct,
       e.subcutFatPct,

@@ -1,6 +1,6 @@
 // The 2026 upgrades on a real (fake-indexeddb) database: a v1 database holding history is opened
-// by the current app (v1 → v2 → v3 → v4). History must come through untouched; only the library and
-// program change, and v4 adds an empty cardio log.
+// by the current app (v1 → … → v6). History must come through untouched; only the library and
+// program change; v4 adds an empty cardio log and v6 an empty DEXA scan table.
 import Dexie from 'dexie'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createTestCtx, type ServiceCtx } from '@/services/context'
@@ -84,12 +84,13 @@ const byKey = (table: string, rows: Row[]) => {
   return [...rows].sort((a, b) => String(a[key]).localeCompare(String(b[key])))
 }
 
-describe('Dexie upgrades v1 → v2 → v3 → v4 → v5', () => {
+describe('Dexie upgrades v1 → v2 → v3 → v4 → v5 → v6', () => {
   it('keeps every history row byte-for-byte and updates only the library and program', async () => {
     const { name, rows } = await v1DatabaseWithHistory()
     const db = new AppDB(name)
     await db.open()
-    expect(db.verno).toBe(5)
+    expect(db.verno).toBe(6)
+    expect(await db.dexaScans.count()).toBe(0)
 
     for (const table of V1_TABLES) {
       if (PROGRAM_TABLES.has(table)) continue
@@ -195,14 +196,15 @@ describe('Dexie upgrades v1 → v2 → v3 → v4 → v5', () => {
     db.close()
   })
 
-  it('opens a fresh database at v5 with the updated seed (no upgrade needed)', async () => {
+  it('opens a fresh database at v6 with the updated seed (no upgrade needed)', async () => {
     const name = `fresh-${crypto.randomUUID()}`
     names.push(name)
     const db = new AppDB(name)
     await db.open()
-    expect(db.verno).toBe(5)
+    expect(db.verno).toBe(6)
     expect((await db.programSlots.get('slot-pull-7'))?.defaultExerciseId).toBe('ex-bayesian-curl')
     expect(await db.cardioLogs.count()).toBe(0)
+    expect(await db.dexaScans.count()).toBe(0)
     expect((await db.programSlots.get('slot-upper-1'))?.defaultExerciseId).toBe(
       'ex-incline-smith-press',
     )

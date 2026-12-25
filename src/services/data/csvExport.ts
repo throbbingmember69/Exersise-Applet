@@ -2,8 +2,10 @@
 // formatted by domain/csv.ts: lb units, ISO dates, voided rows left out. Files start with a UTF-8
 // byte-order mark so spreadsheet apps pick the right encoding.
 import { bodyCsv, cardioCsv, csvFileName, nutritionCsv, setsCsv, type CsvKind } from '@/domain/csv'
+import { correctedBodyFatByDate } from '@/domain/bodycomp'
 import type { LocalDate } from '@/domain/types'
 import { today, type ServiceCtx } from '../context'
+import { loadSettings } from '../settings'
 
 export type { CsvKind }
 
@@ -20,14 +22,19 @@ export async function exportCsv(
   kind: CsvKind,
   opts: { today?: LocalDate } = {},
 ): Promise<CsvExport> {
+  const date = opts.today ?? today(ctx)
   return {
-    fileName: csvFileName(kind, opts.today ?? today(ctx)),
+    fileName: csvFileName(kind, date),
     mimeType: 'text/csv',
-    text: await csvText(ctx, kind),
+    text: await csvText(ctx, kind, date),
   }
 }
 
-async function csvText(ctx: Pick<ServiceCtx, 'db'>, kind: CsvKind): Promise<string> {
+async function csvText(
+  ctx: Pick<ServiceCtx, 'db'>,
+  kind: CsvKind,
+  asOf: LocalDate,
+): Promise<string> {
   const { db } = ctx
   const options = { bom: true }
   switch (kind) {
@@ -58,8 +65,14 @@ async function csvText(ctx: Pick<ServiceCtx, 'db'>, kind: CsvKind): Promise<stri
       )
       return cardioCsv(input, options)
     }
-    case 'body':
-      return bodyCsv(await db.bodyEntries.toArray(), options)
+    case 'body': {
+      const [entries, scans, settings] = await Promise.all([
+        db.bodyEntries.toArray(),
+        db.dexaScans.toArray(),
+        loadSettings(ctx),
+      ])
+      return bodyCsv(entries, options, correctedBodyFatByDate(entries, scans, asOf, settings))
+    }
     case 'nutrition':
       return nutritionCsv(await db.nutritionEntries.toArray(), options)
   }

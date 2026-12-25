@@ -10,6 +10,7 @@ import type {
   BodyEntry,
   CardioLog,
   CheckIn,
+  DexaScan,
   Exercise,
   Gym,
   GymExerciseSetting,
@@ -36,7 +37,7 @@ import { upgradeToV2, upgradeToV3, upgradeToV4, upgradeToV5 } from './upgrades'
 export const DB_NAME = 'exersise-applet'
 
 /** Current Dexie schema version. Backups record it; older backups are migrated on import. */
-export const DB_SCHEMA_VERSION = 5
+export const DB_SCHEMA_VERSION = 6
 
 /** Table names in backup/export order. Must match TABLE_NAMES in db/backupSchema.ts. */
 export const DB_TABLES = [
@@ -56,6 +57,7 @@ export const DB_TABLES = [
   'setLogs',
   'cardioLogs',
   'bodyEntries',
+  'dexaScans',
   'nutritionEntries',
   'phases',
   'targetRevisions',
@@ -94,6 +96,11 @@ export const STORES_V4 = {
   cardioLogs: 'id, sessionId, date',
 } as const
 
+/** Schema v6 adds DEXA scans, one per date like bodyEntries. */
+export const STORES_V6 = {
+  dexaScans: 'date',
+} as const
+
 export class AppDB extends Dexie {
   profile!: EntityTable<UserProfile, 'id'>
   settings!: EntityTable<SettingsRow, 'id'>
@@ -111,6 +118,7 @@ export class AppDB extends Dexie {
   setLogs!: EntityTable<SetLog, 'id'>
   cardioLogs!: EntityTable<CardioLog, 'id'>
   bodyEntries!: EntityTable<BodyEntry, 'date'>
+  dexaScans!: EntityTable<DexaScan, 'date'>
   nutritionEntries!: EntityTable<NutritionEntry, 'date'>
   phases!: EntityTable<Phase, 'id'>
   targetRevisions!: EntityTable<TargetRevision, 'id'>
@@ -141,6 +149,8 @@ export class AppDB extends Dexie {
     this.version(5)
       .stores({})
       .upgrade((tx) => upgradeToV5(tx))
+    // v6 (December 25 2026): the dexaScans table, created empty; no existing row changes.
+    this.version(6).stores(STORES_V6)
     if (opts.seed !== false) {
       const seed = typeof opts.seed === 'object' ? opts.seed : SEED
       this.on('populate', (tx) => populateSeed(tx, seed))

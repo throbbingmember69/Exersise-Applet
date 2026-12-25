@@ -405,6 +405,17 @@ function realisticBackup(): Backup {
           voidedAt: null,
         },
       ],
+      dexaScans: [
+        {
+          date: d('2026-09-26'),
+          totalMassLb: 180,
+          fatMassLb: 36,
+          scaleBodyFatPct: null,
+          createdAt: T0,
+          updatedAt: T0,
+          voidedAt: null,
+        },
+      ],
       nutritionEntries: [
         {
           date: d('2026-09-25'),
@@ -652,6 +663,7 @@ describe('TABLE_NAMES', () => {
       'setLogs',
       'cardioLogs',
       'bodyEntries',
+      'dexaScans',
       'nutritionEntries',
       'phases',
       'targetRevisions',
@@ -743,22 +755,22 @@ describe('parseBackup: rejected files', () => {
   it('refuses a backup from a newer schema version before validating anything else', () => {
     const json = withChanges({ schemaVersion: BACKUP_SCHEMA_VERSION + 1, tables: 'a newer layout' })
     expect(errorsOf(json)).toEqual([
-      'schemaVersion: this backup was made by a newer version of the app (schema 6; this app reads schema 5). Update the app, then restore.',
+      'schemaVersion: this backup was made by a newer version of the app (schema 7; this app reads schema 6). Update the app, then restore.',
     ])
   })
 
   it('accepts only the current schema version (older files are migrated before validation)', () => {
     expect(errorsOf(withChanges({ schemaVersion: 0 }))).toEqual([
-      'schemaVersion: expected 5, got 0',
+      'schemaVersion: expected 6, got 0',
     ])
     expect(errorsOf(withChanges({ schemaVersion: 1 }))).toEqual([
-      'schemaVersion: expected 5, got 1',
+      'schemaVersion: expected 6, got 1',
     ])
     expect(errorsOf(withChanges({ schemaVersion: '3' }))).toEqual([
-      'schemaVersion: expected 5, got "3"',
+      'schemaVersion: expected 6, got "3"',
     ])
     expect(errorsOf(withChanges({ schemaVersion: REMOVE }))).toEqual([
-      'schemaVersion: expected 5 (missing)',
+      'schemaVersion: expected 6 (missing)',
     ])
   })
 

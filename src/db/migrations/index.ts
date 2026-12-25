@@ -169,8 +169,18 @@ export const v4ToV5: Migration = {
   },
 }
 
+/**
+ * v5 → v6 (December 25 2026): the `dexaScans` table, empty in older files. Dexie creates the store
+ * itself, so only backups run this step.
+ */
+export const v5ToV6: Migration = {
+  from: 5,
+  upgradeTables: (tables) =>
+    Array.isArray(tables.dexaScans) ? tables : { ...tables, dexaScans: [] },
+}
+
 /** The chain, oldest first. */
-export const MIGRATIONS: readonly Migration[] = [v1ToV2, v2ToV3, v3ToV4, v4ToV5]
+export const MIGRATIONS: readonly Migration[] = [v1ToV2, v2ToV3, v3ToV4, v4ToV5, v5ToV6]
 
 export type MigrationErrorKind = 'newer_version' | 'missing_step'
 

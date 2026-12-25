@@ -4,8 +4,8 @@
 // at the body-fat target, or on a main-lift strength slide. Maintenance: firm at its length.
 // Lengths and body-fat thresholds come from the phase (copied from settings when it was created;
 // the phase value wins), with the settings as a fallback for missing thresholds. Only a smoothed
-// body-fat value (not a single reading) triggers a prompt. The suggested next phase follows the
-// flowchart: bulk → maintenance → cut → maintenance → bulk.
+// body-fat value or a DEXA scan (not a single scale reading) triggers a prompt. The suggested next
+// phase follows the flowchart: bulk → maintenance → cut → maintenance → bulk.
 import type { SmoothedBodyFat } from '@/domain/bodycomp'
 import type {
   Phase,
@@ -45,7 +45,8 @@ export function nextPhaseType(
 /** The switch prompt due at this point of a phase, or null. */
 export function phaseSwitchPrompt(input: PhaseSwitchInput, s: Settings): SwitchPrompt | null {
   const { phase, weekIndex, strength } = input
-  const bf = input.smoothedBf?.quality === 'smoothed' ? input.smoothedBf.pct : null
+  // One lone scale reading is too noisy to act on; an average or a DEXA scan isn't.
+  const bf = input.smoothedBf && input.smoothedBf.quality !== 'single' ? input.smoothedBf.pct : null
   const firm: SwitchReason[] = []
   const soft: SwitchReason[] = []
 

@@ -60,6 +60,13 @@ describe('bulk prompts', () => {
     ])
   })
 
+  it('acts on a DEXA scan alone', () => {
+    expect(prompt('bulk', 5, { smoothedBf: { pct: 18.2, quality: 'dexa' } })?.reasons).toEqual([
+      'bf_ceiling',
+    ])
+    expect(prompt('bulk', 5, { smoothedBf: { pct: 17.9, quality: 'dexa' } })).toBeNull()
+  })
+
   it('ignores a single body-fat reading and a strength slide', () => {
     expect(prompt('bulk', 5, { smoothedBf: { pct: 25, quality: 'single' } })).toBeNull()
     expect(prompt('bulk', 5, { strength: { triggered: true } })).toBeNull()

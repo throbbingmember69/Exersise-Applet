@@ -10,11 +10,14 @@
 // query derive their numbers the same way.
 import {
   bodyComposition,
+  bodyFatReadings,
+  correctedBodyFatByDate,
   smoothedBodyFat as domainSmoothedBodyFat,
   type SmoothedBodyFat,
 } from '@/domain/bodycomp'
 import { checkinSchedule } from '@/domain/checkin'
 import { addDays, ageOn, compareLocalDate, daysBetween, isLocalDate } from '@/domain/dates'
+import { dexaCalibrations, scaleOffsetOn, type DexaCalibration } from '@/domain/dexa'
 import {
   activeTargetOn,
   applyKcalChange,
@@ -49,6 +52,7 @@ import {
 import type {
   BodyEntry,
   CheckIn,
+  DexaScan,
   LocalDate,
   MaintenanceSource,
   NutritionEntry,
@@ -102,6 +106,7 @@ export interface NutritionData {
   settings: Settings
   profile: UserProfile | null
   bodyEntries: readonly BodyEntry[]
+  dexaScans: readonly DexaScan[]
   nutritionEntries: readonly NutritionEntry[]
   phases: readonly Phase[]
   targetRevisions: readonly TargetRevision[]
@@ -116,6 +121,7 @@ export async function loadNutritionData(ctx: Pick<ServiceCtx, 'db'>): Promise<Nu
       db.settings,
       db.profile,
       db.bodyEntries,
+      db.dexaScans,
       db.nutritionEntries,
       db.phases,
       db.targetRevisions,
@@ -125,6 +131,7 @@ export async function loadNutritionData(ctx: Pick<ServiceCtx, 'db'>): Promise<Nu
       settings: await loadSettings(ctx),
       profile: (await db.profile.get('me')) ?? null,
       bodyEntries: await db.bodyEntries.toArray(),
+      dexaScans: await db.dexaScans.toArray(),
       nutritionEntries: await db.nutritionEntries.toArray(),
       phases: await db.phases.toArray(),
       targetRevisions: await db.targetRevisions.toArray(),
@@ -307,10 +314,22 @@ export class NutritionModel {
     return trend
   }
 
-  /** Smoothed body fat on a date (or the single-reading fallback). */
+  /** DEXA scans known on `date`, each compared with the scale readings known by then. */
+  dexaCalibrationsOn(date: LocalDate): DexaCalibration[] {
+    const readings = bodyFatReadings(this.data.bodyEntries, date)
+    return dexaCalibrations(this.data.dexaScans, readings, date, this.settings)
+  }
+
+  /**
+   * Smoothed body fat on a date (or the single-reading fallback), with scale readings corrected
+   * to the DEXA scans dated on or before it.
+   */
   bodyFatOn(date: LocalDate): SmoothedBodyFat | null {
     if (!this.bodyFatCache.has(date)) {
-      this.bodyFatCache.set(date, domainSmoothedBodyFat(this.data.bodyEntries, date, this.settings))
+      this.bodyFatCache.set(
+        date,
+        domainSmoothedBodyFat(this.data.bodyEntries, date, this.settings, this.data.dexaScans),
+      )
     }
     return this.bodyFatCache.get(date) ?? null
   }
@@ -506,14 +525,33 @@ export interface BodyCompositionView {
   bmi: number | null
 }
 
+/** A logged entry plus its body fat corrected to the DEXA scans (null = nothing to correct). */
+export interface BodyEntryView extends BodyEntry {
+  correctedBodyFatPct: number | null
+}
+
+/** A DEXA scan with what it says about the scale. */
+export interface DexaScanView extends DexaCalibration {
+  totalMassLb: number
+  fatMassLb: number
+  /** Total − fat: muscle, organs, water and bone. */
+  leanMassLb: number
+}
+
 export interface BodyView {
   asOf: LocalDate
   /** First date shown (null = all history). */
   from: LocalDate | null
   /** Non-voided entries up to asOf (seed baseline included), newest first. */
-  entries: BodyEntry[]
+  entries: BodyEntryView[]
   /** Voided entries (restorable), newest first. */
   voidedEntries: BodyEntry[]
+  /** Every live DEXA scan up to asOf, newest first (not limited to the shown window). */
+  dexaScans: DexaScanView[]
+  /** Dates of voided scans (restorable), newest first. */
+  voidedDexaDates: LocalDate[]
+  /** Points added to the scale's body fat on asOf; null without a scan it could be compared with. */
+  scaleCorrectionPct: number | null
   /** One weight per day from real weigh-ins; gaps interpolated and flagged. */
   dailyWeights: DailyWeight[]
   trend: TrendPoint[]
@@ -550,6 +588,9 @@ export async function getBodyView(
     .sort(newestFirst)[0]
   const weight = model.weightOn(asOf)
   const bodyFat = model.bodyFatOn(asOf)
+  const calibrations = model.dexaCalibrationsOn(asOf)
+  const corrected = correctedBodyFatByDate(model.data.bodyEntries, model.data.dexaScans, asOf, s)
+  const scanByDate = new Map(model.data.dexaScans.map((scan) => [scan.date, scan]))
   const comp =
     weight && model.profile
       ? bodyComposition(weight.weightLb, bodyFat?.pct ?? null, model.profile.heightIn)
@@ -558,8 +599,27 @@ export async function getBodyView(
   return {
     asOf,
     from,
-    entries: upToAsOf.filter((e) => e.voidedAt === null && inWindow(e.date)).sort(newestFirst),
+    entries: upToAsOf
+      .filter((e) => e.voidedAt === null && inWindow(e.date))
+      .sort(newestFirst)
+      .map((e) => ({
+        ...e,
+        correctedBodyFatPct: corrected.get(e.date) ?? null,
+      })),
     voidedEntries: upToAsOf.filter((e) => e.voidedAt !== null).sort(newestFirst),
+    dexaScans: calibrations
+      .flatMap((c) => {
+        const scan = scanByDate.get(c.date)
+        if (!scan) return []
+        const { totalMassLb, fatMassLb } = scan
+        return [{ ...c, totalMassLb, fatMassLb, leanMassLb: totalMassLb - fatMassLb }]
+      })
+      .reverse(),
+    voidedDexaDates: model.data.dexaScans
+      .filter((scan) => scan.voidedAt !== null && compareLocalDate(scan.date, asOf) <= 0)
+      .map((scan) => scan.date)
+      .sort((a, b) => compareLocalDate(b, a)),
+    scaleCorrectionPct: scaleOffsetOn(calibrations, asOf),
     dailyWeights: dailyWeights(model.data.bodyEntries).filter((d) => inWindow(d.date)),
     trend: model.trend.filter((p) => inWindow(p.date)),
     currentTrend: model.trendOn(asOf),
